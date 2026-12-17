@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sudoku por coloração de grafos</title>
+<style>
+:root,[data-theme=azul]{--ink:#1c2540;--paper:#eef1f6;--card:#fff;--line:#b8c0d4;--accent:#3b4cca;--muted:#5d6785;--cell:#fff;--clue-bg:#1c2540;--clue-fg:#fff;--edge:rgba(28,37,64,.07);--cv:#f7f8fb;--node:#8a93ad;--btn-bg:#1c2540;--btn-fg:#fff;--hl:rgba(59,76,202,.16)}
+[data-theme=escuro]{--ink:#e6e9f5;--paper:#0f1424;--card:#1a2138;--line:#37406a;--accent:#7f9bff;--muted:#98a2c8;--cell:#1a2138;--clue-bg:#e6e9f5;--clue-fg:#0f1424;--edge:rgba(230,233,245,.09);--cv:#121830;--node:#6c76a3;--btn-bg:#7f9bff;--btn-fg:#0f1424;--hl:rgba(127,155,255,.22)}
+[data-theme=papel]{--ink:#33302b;--paper:#e9e4d8;--card:#f6f2e8;--line:#c4bba5;--accent:#2f7d6d;--muted:#6b665b;--cell:#f6f2e8;--clue-bg:#33302b;--clue-fg:#f6f2e8;--edge:rgba(51,48,43,.08);--cv:#efeadc;--node:#938b78;--btn-bg:#2f7d6d;--btn-fg:#fff;--hl:rgba(47,125,109,.18)}
+[data-theme=floresta]{--ink:#17301f;--paper:#dfeee3;--card:#f3faf5;--line:#a9c7b2;--accent:#2e8b57;--muted:#52705c;--cell:#f3faf5;--clue-bg:#17301f;--clue-fg:#e8f6ec;--edge:rgba(23,48,31,.08);--cv:#e9f4ec;--node:#7fa18a;--btn-bg:#17301f;--btn-fg:#fff;--hl:rgba(46,139,87,.2)}
+[data-theme=rosa]{--ink:#3a1f3d;--paper:#fbe6ee;--card:#fff7fa;--line:#e3b6c8;--accent:#d6336c;--muted:#8a5a74;--cell:#fff7fa;--clue-bg:#3a1f3d;--clue-fg:#fff;--edge:rgba(58,31,61,.08);--cv:#fdeef3;--node:#c493a9;--btn-bg:#d6336c;--btn-fg:#fff;--hl:rgba(214,51,108,.18)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);transition:background .4s,color .4s;font:16px/1.5 Georgia,"Times New Roman",serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.1;margin:8px 0 6px;letter-spacing:-.5px}
+p.lead{margin:0 0 18px;color:var(--muted);max-width:60ch}
+.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,460px) minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.controls label{font:600 14px system-ui,sans-serif}
+input[type=range]{flex:1 1 140px;accent-color:var(--accent)}
+#k{font:700 18px system-ui,sans-serif;min-width:2ch;text-align:right}
+button{font:600 15px system-ui,sans-serif;border:0;border-radius:8px;padding:11px 16px;cursor:pointer;background:var(--btn-bg);color:var(--btn-fg);transition:transform .12s}
+button:active{transform:scale(.94)}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#grid{display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:1;border:3px solid var(--ink);border-radius:4px;overflow:hidden;width:100%;max-width:460px;margin:0 auto}
+.c{display:flex;align-items:center;justify-content:center;font:600 clamp(16px,5vw,26px) system-ui,sans-serif;border:1px solid var(--line);cursor:pointer;user-select:none;background:var(--cell);color:var(--ink);transition:background .15s}
+.c:nth-child(3n){border-right:4px solid var(--ink)}
+.c:nth-child(9n){border-right:1px solid var(--line)}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:4px solid var(--ink)}
+.c.clue{background:var(--clue-bg)!important;color:var(--clue-fg);font-weight:800}
+.c.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.c.nb{box-shadow:inset 0 0 0 100px var(--hl)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:14px 0 0;font:13px system-ui,sans-serif;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border-radius:3px;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0}
+.stat{border-left:4px solid var(--accent);padding:2px 10px}
+.stat b{display:block;font:700 22px system-ui,sans-serif}
+.stat small{font:13px system-ui,sans-serif;color:var(--muted)}
+#msg{min-height:1.5em;font:600 14px system-ui,sans-serif;margin:6px 0}
+.ok{color:#17803d}.bad{color:#b42318}
+canvas{width:100%;display:block;border-radius:8px;background:var(--cv);touch-action:manipulation}
+.note{font:13px/1.45 system-ui,sans-serif;color:var(--muted);margin:8px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+.themes{display:flex;gap:10px}
+.th{width:34px;height:34px;padding:0;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);transition:transform .2s,box-shadow .2s}
+.th[aria-pressed=true]{box-shadow:0 0 0 3px var(--accent);transform:scale(1.15)}
+@keyframes pop{0%{transform:scale(.3);filter:brightness(1.5)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes ping{0%,100%{transform:scale(1)}40%{transform:scale(1.2)}}
+@keyframes flip{0%{transform:rotateX(90deg);opacity:0}100%{transform:rotateX(0);opacity:1}}
+@keyframes win{0%,100%{transform:scale(1)}50%{transform:scale(1.22);filter:brightness(1.2)}}
+.c.pop{animation:pop .45s cubic-bezier(.3,1.5,.5,1);position:relative;z-index:2}
+.c.ping{animation:ping .5s ease-out}
+.c.flip{animation:flip .4s ease-out backwards}
+.c.win{animation:win .6s ease-in-out}
+.c.usr{color:var(--accent);font-weight:700}
+.c.err{background:rgba(229,72,77,.28)!important;color:#e5484d}
+.levels{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.lv{padding:8px 12px;font-size:14px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.lv[aria-pressed=true]{background:var(--btn-bg);color:var(--btn-fg);border-color:var(--btn-bg)}
+.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-width:460px;margin:12px auto 0}
+.pd{padding:11px 0;font-size:18px;color:#1c2540;border:1px solid var(--line)}
+.stat b.low{color:#e5484d}
+@media(prefers-reduced-motion:reduce){.c{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Sudoku como coloração de grafos</h1>
+<p class="lead">Cada célula é um vértice, cada número é uma cor. Células da mesma linha, coluna ou bloco são vizinhas e não podem ter a mesma cor.</p>
+
+<div class="bar"><div class="themes" id="themes" role="group" aria-label="Paleta de cores"></div><button id="snd" class="alt">Som: ligado</button></div>
+
+<div class="layout">
+ <section class="panel" aria-label="Tabuleiro">
+  <div class="levels" id="levels" role="group" aria-label="Dificuldade"></div>
+  <div class="controls">
+   <label for="rng">Pistas</label>
+   <input id="rng" type="range" min="17" max="81" value="30">
+   <span id="k">30</span>
+  </div>
+  <div class="controls">
+   <button id="gen">Gerar tabuleiro</button>
+   <button id="sol" class="alt">Resolver</button>
+   <button id="uni" class="alt">Verificar unicidade</button>
+  </div>
+  <label class="controls" style="margin:0 0 12px"><input id="anim" type="checkbox" checked> Animar a ordem de coloração</label>
+  <div id="grid" role="grid"></div>
+  <div class="pad" id="pad" role="group" aria-label="Teclado numérico"></div>
+  <div class="legend" id="legend"></div>
+  <p class="note">Toque numa célula para ver seus 20 vizinhos no grafo. Fundo escuro = pista inicial; fundo colorido = número do algoritmo; número na cor de destaque = o que você digitou. Selecione uma célula e digite 1–9 (0 ou Backspace apaga) ou use o teclado abaixo do tabuleiro.</p>
+ </section>
+
+ <section class="panel" aria-label="Resultados e grafo">
+  <div class="stats">
+   <div class="stat"><b id="sClues">–</b><small>pistas</small></div>
+   <div class="stat"><b id="sTime">–</b><small>tempo do algoritmo</small></div>
+   <div class="stat"><b id="sTry">–</b><small>tentativas de cor</small></div>
+   <div class="stat"><b id="sClock">–</b><small>cronômetro</small></div>
+  </div>
+  <div id="msg" role="status"></div>
+  <canvas id="cv" width="560" height="560" aria-label="Grafo do Sudoku com 81 vértices"></canvas>
+  <p class="note">Grafo com 81 vértices e 810 arestas. Os vértices estão em círculo, linha por linha; o vértice selecionado destaca suas arestas.</p>
+ </section>
+</div>
+</main>
+
+<script>
+/* ---------- Modelagem: grafo do Sudoku ---------- */
+const N = 81;
+const COLORS = ['', '#f4a6a6','#f7c58f','#f3e38a','#b5e08e','#8fd8b8','#8fd0ee','#9fb0f2','#c9a6ee','#efa6d4'];
+const adj = [];
+for (let i = 0; i < N; i++) {
+  const r = (i / 9) | 0, c = i % 9, s = [];
+  for (let j = 0; j < N; j++) {
+    if (i === j) continue;
+    const r2 = (j / 9) | 0, c2 = j % 9;
+    if (r === r2 || c === c2 || ((r / 3 | 0) === (r2 / 3 | 0) && (c / 3 | 0) === (c2 / 3 | 0))) s.push(j);
+  }
+  adj.push(s);
+}
+
+/* ---------- Coloração: DSATUR + backtracking ---------- */
+function colorGraph(board, maxSol = 1) {
+  const col = board.slice();
+  const nb = Array.from({ length: N }, () => new Int8Array(10)); // nb[v][c] = vizinhos com cor c
+  const set = (v, c, d) => { col[v] = d > 0 ? c : 0; for (const u of adj[v]) nb[u][c] += d; };
+  for (let v = 0; v < N; v++) {
+    if (board[v]) { if (nb[v][board[v]] > 0) return { sols: 0, attempts: 0 }; set(v, board[v], 1); }
+  }
+  let attempts = 0, sols = 0, result = null, trace = [];
+  const order = [];
+  function rec() {
+    let best = -1, bs = -1, bd = -1;
+    for (let v = 0; v < N; v++) {
+      if (col[v]) continue;
+      let sat = 0; for (let c = 1; c <= 9; c++) if (nb[v][c]) sat++;
+      let deg = 0; for (const u of adj[v]) if (!col[u]) deg++;
+      if (sat > bs || (sat === bs && deg > bd)) { best = v; bs = sat; bd = deg; }
+    }
+    if (best < 0) { sols++; if (!result) { result = col.slice(); trace = order.slice(); } return sols >= maxSol; }
+    for (let c = 1; c <= 9; c++) {
+      if (nb[best][c]) continue;
+      attempts++; set(best, c, 1); order.push(best);
+      if (rec()) return true;
+      order.pop(); set(best, c, -1);
+    }
+    return false;
+  }
+  rec();
+  return { sols, attempts, result, trace };
+}
+
+function isValidColoring(b) {
+  for (let v = 0; v < N; v++) {
+    if (!(b[v] >= 1 && b[v] <= 9)) return false;
+    for (const u of adj[v]) if (b[u] === b[v]) return false;
+  }
+  return true;
+}
+
+/* ---------- Geração: solução completa aleatória + pistas sorteadas ---------- */
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function generate(k) {
+  const seed = new Array(N).fill(0);
+  for (let b = 0; b < 3; b++) { // sementeia 3 blocos diagonais para variar a solução
+    const p = shuffle([1,2,3,4,5,6,7,8,9]);
+    for (let i = 0; i < 9; i++) seed[(b * 3 + (i / 3 | 0)) * 9 + b * 3 + i % 3] = p[i];
+  }
+  const full = colorGraph(seed).result;
+  const keep = new Set(shuffle([...Array(N).keys()]).slice(0, k));
+  return full.map((x, i) => keep.has(i) ? x : 0);
+}
+
+/* ---------- Interface ---------- */
+const $ = id => document.getElementById(id);
+const gridEl = $('grid'), cv = $('cv'), ctx = cv.getContext('2d');
+let puzzle = [], shown = [], selected = -1, timers = [], entries = new Array(N).fill(0), level = 'livre', limit = 0, t0 = 0, tick = null, locked = false;
+
+for (let i = 0; i < N; i++) { const d = document.createElement('div'); d.className = 'c'; d.onclick = () => select(i); gridEl.appendChild(d); }
+$('legend').innerHTML = [1,2,3,4,5,6,7,8,9].map(n => `<span><i class="sw" style="background:${COLORS[n]}"></i>${n}</span>`).join('');
+
+function render() {
+  [...gridEl.children].forEach((el, i) => {
+    const v = shown[i];
+    el.textContent = v || '';
+    el.classList.toggle('clue', !!puzzle[i]);
+    el.classList.toggle('sel', i === selected);
+    el.classList.toggle('nb', selected >= 0 && adj[selected].includes(i));
+    const u = !!entries[i], algo = v && !puzzle[i] && !u;
+    el.classList.toggle('usr', u);
+    el.classList.toggle('err', u && adj[i].some(j => shown[j] === v));
+    el.style.background = algo ? COLORS[v] : '';
+    el.style.color = algo ? '#1c2540' : '';
+  });
+  drawGraph();
+}
+
+function drawGraph() {
+  const W = cv.width, R = W / 2 - 22, pos = [];
+  ctx.clearRect(0, 0, W, W);
+  const css = getComputedStyle(document.documentElement), g = n => css.getPropertyValue(n).trim();
+  for (let i = 0; i < N; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / N; pos.push([W / 2 + R * Math.cos(a), W / 2 + R * Math.sin(a)]); }
+  ctx.lineWidth = 1; ctx.strokeStyle = g('--edge');
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) for (const j of adj[i]) if (j > i) { ctx.moveTo(...pos[i]); ctx.lineTo(...pos[j]); }
+  ctx.stroke();
+  if (selected >= 0) {
+    ctx.lineWidth = 2; ctx.strokeStyle = g('--accent'); ctx.beginPath();
+    for (const j of adj[selected]) { ctx.moveTo(...pos[selected]); ctx.lineTo(...pos[j]); }
+    ctx.stroke();
+  }
+  for (let i = 0; i < N; i++) {
+    ctx.beginPath(); ctx.arc(pos[i][0], pos[i][1], 8, 0, 7);
+    ctx.fillStyle = shown[i] ? COLORS[shown[i]] : g('--card'); ctx.fill();
+    ctx.lineWidth = puzzle[i] ? 3 : 1; ctx.strokeStyle = puzzle[i] ? g('--clue-bg') : g('--node'); ctx.stroke();
+  }
+}
+
+/* ---------- Som (Web Audio, sem arquivos) ---------- */
+let actx = null, soundOn = true;
+try { soundOn = localStorage.getItem('sdk-som') !== '0'; } catch (e) {}
+function tone(f, d = .12, type = 'sine', vol = .12, at = 0) {
+  if (!soundOn || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === 'suspended') actx.resume();
+  const t = actx.currentTime + at, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .02);
+}
+const SCALE = [261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3, 784]; // pentatônica: cada número é uma nota
+const sfx = {
+  tap: () => tone(660, .06, 'triangle', .08),
+  place: n => tone(SCALE[n - 1], .15, 'sine', .07),
+  gen: () => [2, 3, 4, 5, 6].forEach((k, j) => tone(SCALE[k], .12, 'triangle', .1, j * .05)),
+  win: () => [0, 2, 4, 5, 8].forEach((k, j) => tone(SCALE[k], .35, 'sine', .13, j * .09)),
+  err: () => tone(150, .25, 'sawtooth', .08),
+  theme: () => { tone(500, .08, 'square', .05); tone(750, .1, 'square', .05, .06); }
+};
+
+/* ---------- Animações ---------- */
+function fx(i, cls, delay = 0) {
+  const el = gridEl.children[i];
+  el.classList.remove(cls); void el.offsetWidth;
+  el.style.animationDelay = delay + 'ms'; el.classList.add(cls);
+  el.addEventListener('animationend', () => { el.classList.remove(cls); el.style.animationDelay = ''; }, { once: true });
+}
+const wave = (cls, step = 25) => { for (let i = 0; i < N; i++) fx(i, cls, ((i / 9 | 0) + i % 9) * step); };
+function finish() { sfx.win(); wave('win', 30); }
+
+/* ---------- Paletas ---------- */
+const THEMES = { azul: ['#eef1f6', '#3b4cca', 'Azul'], escuro: ['#0f1424', '#7f9bff', 'Escuro'], papel: ['#e9e4d8', '#2f7d6d', 'Papel'], floresta: ['#dfeee3', '#2e8b57', 'Floresta'], rosa: ['#fbe6ee', '#d6336c', 'Rosa'] };
+function setTheme(t, quiet) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('sdk-tema', t); } catch (e) {}
+  document.querySelectorAll('.th').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === t));
+  drawGraph(); if (!quiet) sfx.theme();
+}
+for (const k in THEMES) {
+  const b = document.createElement('button');
+  b.className = 'th'; b.dataset.t = k; b.title = b.ariaLabel = 'Paleta ' + THEMES[k][2];
+  b.style.background = `linear-gradient(135deg,${THEMES[k][0]} 50%,${THEMES[k][1]} 50%)`;
+  b.onclick = () => setTheme(k); $('themes').appendChild(b);
+}
+$('snd').onclick = () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem('sdk-som', soundOn ? '1' : '0'); } catch (e) {}
+  $('snd').textContent = soundOn ? 'Som: ligado' : 'Som: desligado'; sfx.tap();
+};
+$('snd').textContent = soundOn ? 'Som: ligado' : 'Som: desligado';
+
+/* ---------- Níveis e cronômetro ---------- */
+const LEVELS = { livre: { label: 'Livre' }, facil: { label: 'Fácil', k: 45, min: 20 }, medio: { label: 'Médio', k: 35, min: 15 }, dificil: { label: 'Difícil', k: 28, min: 12 }, hardcore: { label: 'Hardcore', k: 22, min: 10 } };
+const fmt = s => { s = Math.max(0, Math.ceil(s)); return String(s / 60 | 0).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function startTimer() { clearInterval(tick); locked = false; t0 = Date.now(); limit = (LEVELS[level].min || 0) * 60; upd(); tick = setInterval(upd, 250); }
+function upd() {
+  const el = (Date.now() - t0) / 1000;
+  if (!limit) { $('sClock').textContent = fmt(Math.floor(el)); return; }
+  const left = limit - el;
+  $('sClock').textContent = fmt(left); $('sClock').classList.toggle('low', left <= 30);
+  if (left <= 0) { clearInterval(tick); locked = true; setMsg('Tempo esgotado! Clique em Resolver para ver a solução ou gere outro tabuleiro.', 'bad'); sfx.err(); }
+}
+function setLevel(l) {
+  level = l; const k = LEVELS[l].k;
+  document.querySelectorAll('.lv').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l));
+  $('rng').disabled = !!k; if (k) { $('rng').value = k; $('k').textContent = k; }
+  newBoard();
+}
+for (const l in LEVELS) {
+  const b = document.createElement('button'); b.className = 'lv'; b.dataset.l = l; b.textContent = LEVELS[l].label;
+  b.title = LEVELS[l].k ? `${LEVELS[l].k} pistas · ${LEVELS[l].min} min` : 'Você escolhe as pistas · sem limite de tempo';
+  b.onclick = () => { sfx.tap(); setLevel(l); }; $('levels').appendChild(b);
+}
+
+/* ---------- Preenchimento manual ---------- */
+function enter(n) {
+  if (selected < 0 || locked) return;
+  if (puzzle[selected]) { sfx.err(); return; }
+  const bad = n && adj[selected].some(j => shown[j] === n);
+  entries[selected] = n; shown[selected] = n; render(); fx(selected, 'pop');
+  n ? (bad ? sfx.err() : sfx.place(n)) : sfx.tap();
+  if (n && shown.every(Boolean) && isValidColoring(shown)) {
+    clearInterval(tick); locked = true;
+    setMsg('Parabéns! Sudoku completo em ' + fmt(Math.floor((Date.now() - t0) / 1000)) + '.', 'ok'); finish();
+  }
+}
+for (let n = 1; n <= 10; n++) {
+  const b = document.createElement('button'); b.className = 'pd' + (n === 10 ? ' alt' : '');
+  b.textContent = n === 10 ? '⌫' : n; b.ariaLabel = n === 10 ? 'Apagar' : 'Número ' + n;
+  if (n < 10) b.style.background = COLORS[n];
+  b.onclick = () => enter(n % 10); $('pad').appendChild(b);
+}
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[1-9]$/.test(e.key)) enter(+e.key);
+  else if (['0', 'Backspace', 'Delete'].includes(e.key)) enter(0);
+  else if (e.key.startsWith('Arrow') && e.target.tagName !== 'INPUT') {
+    e.preventDefault();
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.key], n = (selected < 0 ? 40 : selected) + d;
+    if (n >= 0 && n < N && !(d === -1 && selected % 9 === 0) && !(d === 1 && selected % 9 === 8)) select(n);
+  }
+});
+
+function select(i) {
+  selected = selected === i ? -1 : i; render(); sfx.tap();
+  if (selected >= 0) { fx(i, 'pop'); const r0 = i / 9 | 0, c0 = i % 9; adj[i].forEach(j => fx(j, 'ping', Math.hypot((j / 9 | 0) - r0, j % 9 - c0) * 45)); }
+}
+function setMsg(t, cls) { $('msg').textContent = t; $('msg').className = cls || ''; }
+function stopAnim() { timers.forEach(clearTimeout); timers = []; }
+
+function newBoard() {
+  stopAnim();
+  const k = LEVELS[level].k || +$('rng').value; entries.fill(0); startTimer();
+  puzzle = generate(k); shown = puzzle.slice(); selected = -1;
+  $('sClues').textContent = k; $('sTime').textContent = '–'; $('sTry').textContent = '–';
+  setMsg(level === 'livre' ? 'Tabuleiro gerado. Selecione uma célula e digite um número, ou clique em Resolver.' : `${LEVELS[level].label}: ${k} pistas e ${LEVELS[level].min} minutos. Valendo!`); $('sol').disabled = false; render(); sfx.gen(); wave('flip', 22);
+}
+
+function solveBoard() {
+  stopAnim(); clearInterval(tick); locked = true; entries.fill(0);
+  const t0 = performance.now();
+  const r = colorGraph(puzzle);
+  const ms = performance.now() - t0;
+  $('sTime').textContent = ms < 1 ? '<1 ms' : ms.toFixed(1) + ' ms';
+  $('sTry').textContent = r.attempts;
+  if (!r.result) { setMsg('Sem solução para este tabuleiro.', 'bad'); sfx.err(); return; }
+  const ok = isValidColoring(r.result) && puzzle.every((x, i) => !x || x === r.result[i]);
+  setMsg(ok ? 'Coloração própria válida: nenhuma aresta liga duas células de mesma cor.' : 'Erro de validação.', ok ? 'ok' : 'bad');
+  shown = puzzle.slice();
+  if ($('anim').checked) {
+    r.trace.forEach((v, n) => timers.push(setTimeout(() => { shown[v] = r.result[v]; render(); fx(v, 'pop'); sfx.place(r.result[v]); }, n * 45)));
+    timers.push(setTimeout(finish, r.trace.length * 45 + 200));
+  } else { shown = r.result; render(); finish(); }
+}
+
+function checkUnique() {
+  const r = colorGraph(puzzle, 2); r.sols === 1 ? sfx.win() : sfx.err();
+  setMsg(r.sols === 1 ? 'Solução única.' : r.sols > 1 ? 'Há mais de uma solução possível.' : 'Sem solução.', r.sols === 1 ? 'ok' : 'bad');
+}
+
+$('rng').oninput = e => $('k').textContent = e.target.value;
+$('gen').onclick = newBoard; $('sol').onclick = solveBoard; $('uni').onclick = checkUnique;
+cv.onclick = e => { // selecionar vértice tocando no grafo
+  const b = cv.getBoundingClientRect(), s = cv.width / b.width, x = (e.clientX - b.left) * s, y = (e.clientY - b.top) * s, W = cv.width, R = W / 2 - 22;
+  for (let i = 0; i < N; i++) {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / N;
+    if (Math.hypot(x - (W / 2 + R * Math.cos(a)), y - (W / 2 + R * Math.sin(a))) < 14) { select(i); return; }
+  }
+};
+let saved = null; try { saved = localStorage.getItem('sdk-tema'); } catch (e) {}
+setTheme(THEMES[saved] ? saved : (matchMedia('(prefers-color-scheme:dark)').matches ? 'escuro' : 'azul'), true);
+setLevel('livre');
+</script>
+</body>
+</html>
